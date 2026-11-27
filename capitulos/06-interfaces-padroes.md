@@ -96,28 +96,190 @@ O **DAO** é um padrão focado na **infraestrutura de persistência**. Ele atua 
                 │
                 ▼
       ┌───────────────────┐
-      │     AlunoDao      │ ◄── Interface (Contrato)
+      │     UsuarioDao      │ ◄── Interface (Contrato)
       └───────────────────┘
                 ▲
                 │
       ┌───────────────────┐
-      │  AlunoDaoSQLite   │ ◄── Executa SQL direto no banco
+      │  UsuarioDaoImpl   │ ◄── Executa SQL direto no banco
       └───────────────────┘
 ```
 
 ### Exemplo Prático de DAO
 
+Abaixo são mostradas a interface e a classe concreta que represetam um CRUD para a classe Usuario. 
+
+A interface define a assinatura dos principais métodos que deverão ser implementados pelas classes.
+
 ```java
+//arquivo UsuarioDao.java
 import java.util.List;
 
-public interface AlunoDao {
-    void inserir(Aluno aluno);
-    void atualizar(Aluno aluno);
-    void excluir(String matricula);
-    Aluno buscarPorMatricula(String matricula);
-    List<Aluno> listarTodos();
+public interface UsuarioDao {
+
+    public Resultado<Usuario> criar(Usuario u);
+    public Resultado<Usuario> atualizar(int id, Usuario u);
+    public Resultado<List<Usuario>> listar();
+    public Resultado<Usuario> buscarId(int id);
+    public Resultado<Usuario> remover(int id);
+    
 }
 ```
+
+A classe `UsuarioDaoImpl` implementa a interface `UsuarioDao`, utilizando a palavra-chave `implements`. Assim, todos os métodos definidos na interface devem possuir uma implementação.
+
+```java
+//arquivo UsuarioDaoImpl.java
+import java.util.List;
+
+
+public class UsuarioDaoImpl implements UsuarioDao{
+
+    private FabricaConexoes fabrica;
+
+    public UsuarioDaoImpl(FabricaConexoes fabrica){
+        this.fabrica = fabrica;
+    }
+
+
+    @Override
+    public Resultado<Usuario> atualizar(int id, Usuario u) {
+        String sql = "UPDATE oo_usuario SET nome=?, telefone=?, email=? WHERE id=?";
+
+        try(Connection con=fabrica.getConnection()){
+            PreparedStatement pstm = con.prepareStatement(sql);
+
+            pstm.setString(1, u.getNome());
+            pstm.setString(2, u.getTelefone());
+            pstm.setString(3, u.getEmail());
+            pstm.setInt(4, id);
+
+            int ret = pstm.executeUpdate();
+
+            if(ret == 1){
+                return Resultado.sucesso("Usuário atualizado!", u);
+            }
+
+            return Resultado.erro("Erro ao atualizar usuário!");
+
+        }catch(SQLException e){
+            return Resultado.erro(e.getMessage());
+        }
+
+    }
+
+    @Override
+    public Resultado<Usuario> buscarId(int id) {
+        String sql = "SELECT * FROM oo_usuario WHERE id=?";
+
+        try(Connection con = fabrica.getConnection()){
+
+            PreparedStatement pstm = con.prepareStatement(sql);
+
+            pstm.setInt(1, id);
+
+            ResultSet rs = pstm.executeQuery();
+
+            while(rs.next()){
+                String nome = rs.getString("nome");
+                String telefone = rs.getString("telefone");
+                String cpf = rs.getString("cpf");
+                String email = rs.getString("email");
+
+                Usuario u = new Usuario(id, nome, email, cpf, telefone);
+
+                return Resultado.sucesso("Usuário recuperado!", u);
+            }
+
+            return Resultado.erro("Usuário não encontrado!");
+
+        }catch(SQLException e){
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    @Override
+    public Resultado<Usuario> criar(Usuario u) {
+        
+        String sql = "INSERT INTO oo_usuario(nome,cpf,email,telefone) VALUES (?,?,?,?)";
+
+        try(Connection con=fabrica.getConnection()){
+            PreparedStatement pstm = con.prepareStatement(sql);
+
+            pstm.setString(1, u.getNome());
+            pstm.setString(2, u.getCpf());
+            pstm.setString(3, u.getEmail());
+            pstm.setString(4, u.getTelefone());
+
+            pstm.executeUpdate();
+
+            return Resultado.sucesso("Usuario cadastrado!", u);
+
+        }catch(SQLException e){
+            System.out.println(e.getMessage());
+            return Resultado.erro(e.getMessage());
+        }
+
+    }
+
+    @Override
+    public Resultado<List<Usuario>> listar() {
+        ArrayList<Usuario> lista = new ArrayList<>();
+
+        try(Connection con=fabrica.getConnection()){
+            String sql = "SELECT * FROM oo_usuario";
+
+            PreparedStatement pstm = con.prepareStatement(sql);
+
+            ResultSet rs = pstm.executeQuery();
+
+            while(rs.next()){
+                int id = rs.getInt("id");
+                String nome = rs.getString("nome");
+                String telefone = rs.getString("telefone");
+                String cpf = rs.getString("cpf");
+                String email = rs.getString("email");
+
+                Usuario u = new Usuario(id, nome, email, cpf, telefone);
+
+                lista.add(u);
+            }
+
+            return Resultado.sucesso("Lista carregada!", lista);
+        }catch(SQLException e){
+            System.out.println("Erro ao listar usuarios..."+e.getMessage());
+            return Resultado.erro(e.getMessage());
+        }
+
+    }
+
+    @Override
+    public Resultado<Usuario> remover(int id) {
+                String sql="DELETE FROM oo_usuario WHERE id=?";
+        
+        try(Connection con=fabrica.getConnection()){
+            PreparedStatement pstm = con.prepareStatement(sql);
+
+            pstm.setInt(1, id);
+
+            int ret = pstm.executeUpdate();
+
+            if(ret == 1){
+                return Resultado.sucesso("Usuário removido!", null);
+            }
+
+            return Resultado.erro("Erro ao remover o usuário!");
+
+
+        }catch(SQLException e){
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+}
+
+```
+
 
 ---
 
@@ -145,16 +307,100 @@ O **Repository** é um padrão que simula uma **coleção de objetos em memória
 
 ### Exemplo Prático de Repository
 
+Abaixo são mostradas as interfaces e classe concreta para o repositório de usuario.
+
+Note que a interface `UsuarioRepository` define métodos muito semelhantes ao `UsuarioDao`.
+
 ```java
 import java.util.List;
 import java.util.Optional;
 
-public interface AlunoRepository {
-    void adicionar(Aluno aluno);
-    void remover(Aluno aluno);
-    Optional<Aluno> buscarPorMatricula(String matricula);
-    List<Aluno> buscarAprovados(); // Consulta orientada à regra de negócio
+public interface UsuarioRepository {
+    
+    public Resultado<Usuario> buscarId(int id);
+    public Resultado<Usuario> criar(String nome, String cpf, String email, String telefone);
+    public Resultado<Usuario> atualizar(int id, String nome, String cpf, String email, String telefone);
+    
+    public Resultado<List<Usuario>> listar();    
 }
+```
+
+A classe `UsuarioRepositoryImpl` implementa a interface `UsuarioRepository`. Note que ela depende de dois DAOs, o de `Usuario` e o de `Operacao`. Isso é necessário, para que seja possível recuperar o histórico de operações de um usuário.
+
+```java
+
+public class UsuarioRepositoryImpl implements UsuarioRepository{
+
+    private UsuarioDao dao;
+    private OperacaoDao operacaoDao;
+
+    public UsuarioRepositoryImpl(UsuarioDao dao, OperacaoDao operacaoDao){
+        this.dao = dao;
+        this.operacaoDao = operacaoDao;
+    }
+
+    @Override
+    public Resultado<Usuario> criar(String nome, String cpf, String email, String telefone) {
+        if(nome.isEmpty() || nome.isBlank()){
+            return Resultado.erro("Nome de usuário inválido!");
+        }
+
+        if(email.isEmpty() || email.isBlank() || !email.contains("@")){
+            return Resultado.erro("E-mail de usuário inválido!");
+        }
+
+        Usuario u = new Usuario(cpf, nome, email, telefone, 0);
+        return dao.criar(u);
+    
+    }
+
+    @Override
+    public Resultado<List<Usuario>> listar() {
+        Resultado<List<Usuario>> resDaoUsuario =  dao.listar();
+
+        if(resDaoUsuario.foiSucesso()){
+            List<Usuario> lista = resDaoUsuario.comoSucesso().getObj();
+
+            for(Usuario u:lista){
+                Resultado<List<Operacao>> resDaoOperacao = operacaoDao.listarOperacoesUsuario(u.getId());
+                
+                if(resDaoOperacao.foiSucesso()){
+                    List<Operacao> listaOperacoes = resDaoOperacao.comoSucesso().getObj();
+                    for(Operacao op:listaOperacoes){
+                        op.setUsuario(u);
+                    }
+                    u.setMovimentacoes(listaOperacoes);
+                }else{
+                    return Resultado.erro(resDaoOperacao.getMsg());
+                }
+            }
+        }
+
+
+        return resDaoUsuario;
+    }
+
+    @Override
+    public Resultado<Usuario> atualizar(int id, String nome, String cpf, String email, String telefone) {
+        if(nome.isEmpty() || nome.isBlank()){
+            return Resultado.erro("Nome de usuário inválido!");
+        }
+
+        if(email.isEmpty() || email.isBlank() || !email.contains("@")){
+            return Resultado.erro("E-mail de usuário inválido!");
+        }
+
+        Usuario u = new Usuario(cpf, nome, email, telefone, 0);
+        return dao.atualizar(id,u);
+    }
+
+    @Override
+    public Resultado<Usuario> buscarId(int id) {
+        return dao.buscarId(id);
+    }
+    
+}
+
 ```
 
 ---
